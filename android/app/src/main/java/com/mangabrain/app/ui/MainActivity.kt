@@ -1,5 +1,6 @@
 package com.mangabrain.app.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -9,6 +10,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.mangabrain.app.R
+import com.mangabrain.app.data.DeepLink
 import com.mangabrain.app.data.FilterState
 import com.mangabrain.app.data.Prefs
 import com.mangabrain.app.ui.discover.DiscoverFragment
@@ -40,6 +42,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var current: Fragment
 
     private val nav: BottomNavigationView get() = findViewById(R.id.bottomNav)
+
+    /**
+     * A mangabrain:// link waiting for onResume, when the tabs' views
+     * exist: Discover's loads need its view lifecycle, which onCreate is
+     * too early for.
+     */
+    private var pendingLink: DeepLink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +88,58 @@ class MainActivity : AppCompatActivity() {
         if (!Prefs(this).isConfigured) {
             settings.openServer()
             nav.selectedItemId = R.id.nav_settings
+        }
+
+        // Only on a fresh start: a rebuild (fold, rotation) re-delivers the
+        // launching intent, and must not open the same link a second time.
+        if (savedInstanceState == null) pendingLink = DeepLink.parse(intent?.data)
+    }
+
+    /** A link opened while the app is running (singleTask). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingLink = DeepLink.parse(intent.data)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pendingLink?.let {
+            pendingLink = null
+            openLink(it)
+        }
+    }
+
+    private fun openLink(link: DeepLink) {
+        if (link is DeepLink.Server) {
+            nav.selectedItemId = R.id.nav_settings
+            settings.confirmServer(link.url)
+            return
+        }
+        link.medium?.let { medium ->
+            if (medium != FilterState.medium) {
+                FilterState.medium = medium
+                // The format vocabulary is per medium.
+                FilterState.format = ""
+                discover.mediaChanged()
+            }
+        }
+        when (link) {
+            is DeepLink.Tab -> nav.selectedItemId = when (link.tab) {
+                "filters" -> R.id.nav_filters
+                "settings" -> R.id.nav_settings
+                else -> R.id.nav_discover
+            }
+            is DeepLink.Mix -> if (link.ids.isEmpty()) {
+                nav.selectedItemId = R.id.nav_mix
+            } else {
+                showDiscover()
+                discover.openLink(link)
+            }
+            else -> {
+                showDiscover()
+                discover.openLink(link)
+            }
         }
     }
 

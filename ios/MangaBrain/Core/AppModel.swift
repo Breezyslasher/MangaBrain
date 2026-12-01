@@ -78,6 +78,9 @@ final class AppModel {
         didSet { UserDefaults.standard.set(forYouRatings, forKey: "foryou.ratings") }
     }
 
+    /// A mangabrain://server link waiting for the reader to agree.
+    var pendingServer: String?
+
     /// Bumped when the server or profile changes, so screens reload.
     private(set) var generation = 0
 
@@ -150,6 +153,58 @@ final class AppModel {
         UserDefaults.standard.set(profile, forKey: "server.profile")
         discover.clearAll()
         generation += 1
+    }
+
+    /// Opens a mangabrain:// link (Core/DeepLink.swift).
+    func open(_ url: URL) {
+        guard let parsed = DeepLink.parse(url) else { return }
+        let link = parsed.link
+        let medium = parsed.medium
+        if case .server(let address) = link {
+            pendingServer = address
+            return
+        }
+        if let medium, medium != filters.medium {
+            filters.medium = medium
+            // The format vocabulary is per medium.
+            filters.format = ""
+            filters.save()
+        }
+        switch link {
+        case .tab(let target):
+            tab = target
+        case .mix(let ids) where ids.isEmpty:
+            tab = .mix
+        default:
+            tab = .discover
+            switch link {
+            case .title(let id): discover.loadRecommendations(id)
+            case .search(let q):
+                // Through the title box, so it shows what was searched for.
+                discover.query = q
+                discover.queryChanged()
+            case .describe(let q):
+                discover.describeText = q
+                discover.describe()
+            case .browse: discover.browse()
+            case .forYou: discover.loadForYou()
+            case .random: discover.surprise()
+            case .mix(let ids): discover.loadMix(ids: ids)
+            case .tab, .server: break
+            }
+        }
+    }
+
+    /// A link's server, once agreed to. The saved access token is dropped
+    /// on a change of server, so it is never sent to a host it was not
+    /// made for.
+    func usePendingServer() {
+        guard let address = pendingServer else { return }
+        pendingServer = nil
+        let normalised = address.trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        configure(server: normalised, token: normalised == serverURL ? token : "")
+        tab = .settings
+        settingsPath = [.server]
     }
 
     /// Returns false when the title is already in the mix or it is full.

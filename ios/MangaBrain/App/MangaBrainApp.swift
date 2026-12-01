@@ -50,6 +50,16 @@ struct MainTabView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
+        .onOpenURL { app.open($0) }
+        .alert("Use this server?", isPresented: Binding(
+            get: { app.pendingServer != nil },
+            set: { if !$0 { app.pendingServer = nil } }
+        )) {
+            Button("Cancel", role: .cancel) { app.pendingServer = nil }
+            Button("Use server") { app.usePendingServer() }
+        } message: {
+            Text("A link asked MangaBrain to connect to \(app.pendingServer ?? ""). Only continue if it is your server. A saved access token is not sent to a different server; enter that server's own token if it needs one.")
+        }
         .task(id: app.generation) {
             await app.refreshSettings()
             #if DEBUG

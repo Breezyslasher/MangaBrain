@@ -122,6 +122,9 @@
     <string name="searching">Searching…</string>
     <string name="loading">Loading…</string>
     <string name="show_more">Show more</string>
+    <string name="link_server_title">Use this server?</string>
+    <string name="link_server_message">A link asked MangaBrain to connect to %1$s. Only continue if it is your server. A saved access token is not sent to a different server; enter that server\'s own token if it needs one.</string>
+    <string name="link_server_use">Use server</string>
     <string name="checking">Checking…</string>
     <string name="connected">Connected. The catalog answered with %1$d result(s).</string>
     <string name="no_matches">No matches.</string>

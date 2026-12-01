@@ -145,8 +145,9 @@ final class DiscoverModel {
         }
     }
 
-    func loadMix() {
-        guard let client = client(), let ids = app?.mix.map(\.id), !ids.isEmpty else { return }
+    /// `ids` defaults to the Mix tab's; a mangabrain://mix link brings its own.
+    func loadMix(ids linkIds: [Int]? = nil) {
+        guard let client = client(), let ids = linkIds ?? app?.mix.map(\.id), !ids.isEmpty else { return }
         mode = .mix
         status = "Loading…"
         let filters = self.filters
@@ -369,6 +370,11 @@ final class DiscoverModel {
         rows = shown.map { Row(media: $0.media, similarity: $0.similarity) }
         status = rows.isEmpty ? "No recommendations pass the active filters." : nil
         let seeds = (data.seeds?.isEmpty == false ? data.seeds! : [data.seed])
+        // A mix from a link carried only ids; the reply names the titles,
+        // so the Mix tab shows what this list was made from.
+        if mode == .mix, let app, data.seeds?.isEmpty == false, seeds.map(\.id) != app.mix.map(\.id) {
+            app.mix = Array(seeds.prefix(AppModel.mixMax))
+        }
         let ids = seeds.map { String($0.id) }.joined(separator: ",")
         if ids != shownSeedIds {
             shownSeedIds = ids

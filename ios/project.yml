@@ -41,5 +41,10 @@ targets:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true
+        # mangabrain:// links (Core/DeepLink.swift, docs/DEEPLINKS.md).
+        CFBundleURLTypes:
+          - CFBundleURLName: io.github.breezyslasher.mangabrain
+            CFBundleURLSchemes:
+              - mangabrain
         NSLocalNetworkUsageDescription: MangaBrain connects to your own MangaBrain server on your network.
         UIUserInterfaceStyle: Dark
