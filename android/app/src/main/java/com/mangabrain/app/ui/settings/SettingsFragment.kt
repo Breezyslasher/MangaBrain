@@ -147,6 +147,32 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         if (view != null) render()
     }
 
+    /**
+     * A mangabrain://server link. Asked first, never applied silently: a
+     * link from anywhere could otherwise point the app at a stranger's
+     * server. The saved access token is dropped on a change of server, so
+     * it is never sent to a host it was not made for.
+     */
+    fun confirmServer(url: String) {
+        val context = context ?: return
+        val normalised = url.trim().trimEnd('/')
+        AlertDialog.Builder(context)
+            .setTitle(R.string.link_server_title)
+            .setMessage(getString(R.string.link_server_message, normalised))
+            .setPositiveButton(R.string.link_server_use) { _, _ ->
+                val prefs = Prefs(context)
+                if (prefs.serverUrl?.trimEnd('/') != normalised) prefs.token = null
+                prefs.serverUrl = normalised
+                ServiceLocator.invalidate()
+                settingsLoaded = false
+                statusesLoaded = false
+                openServer()
+                loadSettings()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     // ----------------------------------------------------------- navigation
 
     private fun open(page: Page) {

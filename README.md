@@ -298,6 +298,10 @@ picks the platform (both, Android or iOS), debug or release, and can
 publish a GitHub prerelease `v<version>` carrying the APK and the `.ipa`.
 Pushing a tag `app-v0.2.0` does the same for both.
 
+Both apps open `mangabrain://` links, such as `mangabrain://title/21` for a
+title's recommendations or `mangabrain://search?q=dune&medium=book`; see
+[docs/DEEPLINKS.md](docs/DEEPLINKS.md) for every route.
+
 Both apps keep the server URL, access token and filters on the device;
 accounts and synced lists live on the server, per profile.
 

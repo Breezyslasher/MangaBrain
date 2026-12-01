@@ -16,10 +16,20 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- mangabrain:// links (data/DeepLink.kt, docs/DEEPLINKS.md).
+                 singleTask: a link reuses the open app, through onNewIntent,
+                 rather than stacking a second copy of it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mangabrain" />
             </intent-filter>
         </activity>
 

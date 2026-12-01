@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mangabrain.app.R
 import com.mangabrain.app.ui.WideScreen
+import com.mangabrain.app.data.DeepLink
 import com.mangabrain.app.data.FilterState
 import com.mangabrain.app.data.MixStore
 import com.mangabrain.app.data.ServiceLocator
@@ -391,12 +392,12 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
         }
     }
 
-    fun loadMix() {
+    /** [ids] defaults to the Mix tab's; a mangabrain://mix link brings its own. */
+    fun loadMix(ids: List<Int> = MixStore.ids) {
         val api = api() ?: return
-        if (MixStore.size == 0) return
+        if (ids.isEmpty()) return
         mode = Mode.Mix
         status(getString(R.string.loading))
-        val ids = MixStore.ids
         renderPaged { limit ->
             api.recommendMix(
                 ids, FilterState.recommendParams(limit),
@@ -444,6 +445,31 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
                 )
                 loadRecommendations(media.id)
             }
+        }
+    }
+
+    /**
+     * A mangabrain:// link (MainActivity has already switched the medium).
+     * A search goes through the title box, whose watcher runs it, so the
+     * box shows what was searched for.
+     */
+    fun openLink(link: DeepLink) {
+        val root = view ?: return
+        when (link) {
+            is DeepLink.Title -> loadRecommendations(link.id)
+            is DeepLink.Search -> root.findViewById<EditText>(R.id.searchInput).setText(link.query)
+            is DeepLink.Describe -> {
+                root.findViewById<EditText>(R.id.describeInput).setText(link.query)
+                runOnScope { runDescribe(link.query) }
+            }
+            is DeepLink.Browse -> {
+                searchJob?.cancel()
+                runOnScope { runSearch("", withFilters = true) }
+            }
+            is DeepLink.ForYou -> loadForYou()
+            is DeepLink.Random -> surprise()
+            is DeepLink.Mix -> loadMix(link.ids)
+            is DeepLink.Tab, is DeepLink.Server -> Unit
         }
     }
 
@@ -551,6 +577,12 @@ class DiscoverFragment : Fragment(R.layout.fragment_discover) {
         header.show(data.seed, data.related, data.results.size)
         grid.submit(data.results.map { GridAdapter.Row(it.media, it.similarity) })
         status(if (data.results.isEmpty()) getString(R.string.no_recommendations) else null)
+
+        // A mix from a link carried only ids; the reply names the titles,
+        // so the Mix tab shows what this list was made from.
+        if (mode == Mode.Mix && data.seeds.isNotEmpty() && data.seeds.map { it.id } != MixStore.ids) {
+            MixStore.replace(data.seeds)
+        }
 
         val seeds = data.seeds.ifEmpty { listOf(data.seed) }
         val ids = seeds.joinToString(",") { it.id.toString() }

@@ -27,6 +27,15 @@ object MixStore {
         return true
     }
 
+    /**
+     * The mix a link asked for, from the seeds the server answered with:
+     * a mangabrain://mix link carries only ids, the reply carries titles.
+     */
+    fun replace(media: List<MediaOut>) {
+        entries.clear()
+        media.take(MAX).forEach { add(it) }
+    }
+
     fun remove(id: Int) {
         entries.removeAll { it.id == id }
     }
