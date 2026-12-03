@@ -54,6 +54,7 @@ screen() {  # tag, size or reset, density or reset, font scale
 }
 
 screen phone reset reset 1.0
+screen fold8 2000x1510 408 1.15
 screen fold-landscape 2208x1840 420 1.3
 screen tablet-landscape 2560x1600 320 1.0
 ls -la "$OUT"
