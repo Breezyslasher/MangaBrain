@@ -13,6 +13,10 @@ mkdir -p "$OUT"
 
 adb wait-for-device
 adb install -r "$APK"
+# The emulator's launcher is slow to start on a CI runner, and its "isn't
+# responding" dialog landed over every shot. Hide system error dialogs.
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure anr_show_background 0
 
 # Point the debug build at the mock server: its SharedPreferences file,
 # written through run-as (debug builds are debuggable).
@@ -34,6 +38,7 @@ link() {  # opens a mangabrain:// link (deep links, docs/DEEPLINKS.md)
 shoot() {  # file name, link
   link "$2"
   sleep 9
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
   adb exec-out screencap -p > "$OUT/$1.png"
   echo "took $1"
 }
