@@ -1,6 +1,7 @@
 """The Android release build is the Google Play build: release-signed from
 secrets, a growing version code and a recent target SDK."""
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -75,3 +76,14 @@ def test_weights_are_not_restored_from_a_shared_view_id():
     filters = (APP / "java/com/mangabrain/app/ui/filters/FiltersFragment.kt").read_text()
     assert "bar.isSaveEnabled = false" in filters
     assert "if (fromUser) row.set(progress)" in filters
+
+
+def test_wide_discover_layout_has_every_control_of_the_phone_one():
+    """layout-w600dp/fragment_discover.xml packs the controls into two rows;
+    DiscoverFragment finds them by id, so both layouts must carry them all."""
+    layouts = ROOT / "android/app/src/main/res"
+    phone = (layouts / "layout/fragment_discover.xml").read_text()
+    wide = (layouts / "layout-w600dp/fragment_discover.xml").read_text()
+    ids = set(re.findall(r'android:id="@\+id/(\w+)"', phone))
+    assert ids == set(re.findall(r'android:id="@\+id/(\w+)"', wide))
+    assert {"mediumSpinner", "searchInput", "describeInput", "resultsGrid", "forYouButton"} <= ids
