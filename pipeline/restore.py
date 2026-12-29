@@ -13,6 +13,7 @@ Usage:
 """
 
 import argparse
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -68,6 +69,41 @@ def ensure_extensions() -> None:
             conn.execute(f"CREATE EXTENSION IF NOT EXISTS {extension}")
         conn.commit()
     print(f"[restore] extensions ready: {', '.join(EXTENSIONS)}")
+
+
+# The same problem one level up. The snapshot dumps tables only (see
+# pipeline/snapshot.py), but two of their indexes are built on functions
+# that live in the schema: idx_media_tag_names on mb_tag_names() and
+# idx_media_title_search on mb_title_search(). Restored into a database
+# that does not have them yet, pg_restore cannot create those indexes and
+# exits with an error - which is what failed the dataset workflow's
+# "Load checkpoint into database" step, and would fail a first-boot seed.
+#
+# Taken from db/schema.sql, not copied here, so the definitions cannot
+# drift. CREATE OR REPLACE, and functions only: like the extensions, they
+# hold no data and nothing in the snapshot depends on their absence.
+INDEX_FUNCTIONS = ("mb_title_search", "mb_tag_names")
+
+
+def index_function_sql() -> list[str]:
+    schema = (Path(__file__).resolve().parent.parent / "db" / "schema.sql").read_text()
+    statements = []
+    for name in INDEX_FUNCTIONS:
+        match = re.search(
+            rf"CREATE OR REPLACE FUNCTION {name}\(.*?\$\$.*?\$\$;", schema, flags=re.S
+        )
+        if match is None:
+            raise RuntimeError(f"db/schema.sql no longer defines {name}()")
+        statements.append(match.group(0))
+    return statements
+
+
+def ensure_index_functions() -> None:
+    with psycopg.connect(settings.database_url) as conn:
+        for statement in index_function_sql():
+            conn.execute(statement)
+        conn.commit()
+    print(f"[restore] index functions ready: {', '.join(INDEX_FUNCTIONS)}")
 
 
 def drop_dependent_constraints() -> int:
@@ -140,6 +176,7 @@ def seed_if_empty(url: str) -> bool:
         dest = Path(tmp) / "snapshot.dump"
         download(url, dest)
         ensure_extensions()
+        ensure_index_functions()
         drop_dependent_constraints()
         restore_file(dest)
     # After, not before: the schema's own tables would otherwise hold
@@ -165,6 +202,7 @@ def main() -> None:
             message="catalog already populated; pass --force to replace it from the snapshot\n"
         )
     ensure_extensions()
+    ensure_index_functions()
     drop_dependent_constraints()
     if args.file:
         restore_file(Path(args.file))
