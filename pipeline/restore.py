@@ -22,7 +22,7 @@ import httpx
 import psycopg
 
 from api.config import settings
-from api.db import ensure_schema
+from api.db import _schema_path, ensure_schema
 
 # The tables the snapshot carries. Anything else in the database is
 # local - user lists, backfill state - and must survive a restore.
@@ -86,7 +86,14 @@ INDEX_FUNCTIONS = ("mb_title_search", "mb_tag_names")
 
 
 def index_function_sql() -> list[str]:
-    schema = (Path(__file__).resolve().parent.parent / "db" / "schema.sql").read_text()
+    # The same lookup ensure_schema uses. Next to this file is not enough:
+    # installed as a package (pip install ., as CI does) the module lives in
+    # site-packages, where db/ was never copied, and only the working
+    # directory has the schema.
+    path = _schema_path()
+    if path is None:
+        raise RuntimeError("db/schema.sql not found; run from the project directory")
+    schema = path.read_text()
     statements = []
     for name in INDEX_FUNCTIONS:
         match = re.search(
