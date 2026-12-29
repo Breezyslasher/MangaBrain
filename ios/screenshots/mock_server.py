@@ -149,15 +149,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/settings":
             return self._send(SETTINGS)
         if path == "/facets":
-            return self._send({"countries": ["CN", "JP", "KR"], "formats": ["MOVIE", "ONA", "OVA", "TV"],
-                               "statuses": ["FINISHED", "RELEASING", "NOT_YET_RELEASED"]})
+            return self._send({
+                "countries": ["CN", "JP", "KR"],
+                "formats": ["MOVIE", "ONA", "OVA", "TV"],
+                "statuses": ["FINISHED", "RELEASING", "NOT_YET_RELEASED"],
+            })
         if path == "/genres":
             return self._send({"genres": GENRES})
         if path == "/tags":
             return self._send({"tags": TAGS})
         if path == "/dub/languages":
-            return self._send({"languages": [{"code": "en", "titles": 4210}, {"code": "es", "titles": 1890},
-                                             {"code": "de", "titles": 1022}]})
+            return self._send({"languages": [
+                {"code": "en", "titles": 4210},
+                {"code": "es", "titles": 1890},
+                {"code": "de", "titles": 1022},
+            ]})
         if path == "/datasets":
             return self._send(DATASETS)
         if path == "/profiles":

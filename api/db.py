@@ -162,6 +162,53 @@ def hnsw_supports_iterative_scan(conn: Any) -> bool:
     return _hnsw_iterative_scan
 
 
+# How far an iterative HNSW scan may walk past rows the WHERE clause
+# drops. The index covers every medium, so a seed from a small one (manga
+# among 930,000 books) walks past the others; pgvector's default of 20,000
+# can stop before the candidate pool is full.
+HNSW_MAX_SCAN_TUPLES = 100_000
+
+# The planner settings that rule out the exact plan. Left alone, Postgres
+# often reads EVERY embedding of every medium and sorts, because it does
+# not count the cost of fetching the vectors, which are stored out of line
+# (TOAST): measured on the NAS as a parallel sequential scan of the whole
+# table, 277 s for one manga recommendation, against 4.8 s through the
+# index from a cold cache and 0.16 s warm.
+_EXACT_PLAN_SETTINGS = ("enable_seqscan", "enable_sort")
+
+
+def configure_ann_scan(conn: Any, ef_search: int) -> bool:
+    """Set up the next ORDER BY embedding <=> ... LIMIT query to go through
+    the HNSW index, scoped to the transaction.
+
+    Returns whether the exact plan was ruled out, in which case the caller
+    restores it with restore_exact_plan() after that one query, before
+    anything else runs in the transaction. That only happens on pgvector
+    0.8+: older versions cannot keep scanning past rows the filters drop,
+    so forcing the index there would return the ef_search nearest titles
+    of every medium and drop most of them, leaving a manga seed with few
+    or no manga. They keep the exact plan, slow but complete.
+    """
+    conn.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(ef_search),))
+    if not hnsw_supports_iterative_scan(conn):
+        return False
+    # relaxed_order may return neighbors slightly out of distance order;
+    # every caller re-ranks or re-sorts what comes back.
+    conn.execute("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+    conn.execute(
+        "SELECT set_config('hnsw.max_scan_tuples', %s, true)", (str(HNSW_MAX_SCAN_TUPLES),)
+    )
+    for option in _EXACT_PLAN_SETTINGS:
+        conn.execute("SELECT set_config(%s, 'off', true)", (option,))
+    return True
+
+
+def restore_exact_plan(conn: Any) -> None:
+    """Undo configure_ann_scan's planner settings for the rest of the transaction."""
+    for option in _EXACT_PLAN_SETTINGS:
+        conn.execute("SELECT set_config(%s, 'on', true)", (option,))
+
+
 # Alternate titles are returned for client-side matching, but a 50-result
 # response must not balloon: a handful is enough to recognise an entry.
 MAX_SYNONYMS = 10

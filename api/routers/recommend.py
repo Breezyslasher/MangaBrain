@@ -23,9 +23,10 @@ from api.config import embed_model_id, settings
 from api.db import (
     MEDIA_COLS,
     MEDIA_ROWS_SQL,
+    configure_ann_scan,
     get_pool,
-    hnsw_supports_iterative_scan,
     media_from_row,
+    restore_exact_plan,
 )
 from api.filters import build_filters
 from api.media_groups import ALL_MEDIUMS, group_for_medium
@@ -369,15 +370,13 @@ def _recommend_for_seeds(
 
         # The WHERE clauses post-filter the HNSW index scan, and pgvector's
         # default ef_search (40) would cap the scan long before candidate_pool
-        # rows survive. Raise ef_search to the pool size and, on pgvector
-        # 0.8+, let the scan iterate until the LIMIT is satisfied.
-        # relaxed_order may return neighbors slightly out of distance order,
-        # which is fine: the full weighted re-rank below reorders everything.
-        # set_config with is_local=true scopes both to this transaction.
+        # rows survive. ef_search goes to the pool size and, on pgvector
+        # 0.8+, the scan iterates until the LIMIT is satisfied, and the
+        # planner is kept off the exact plan that read every embedding
+        # (277 s on the NAS; see configure_ann_scan). The full weighted
+        # re-rank below reorders whatever order the scan returns.
         ef_search = min(max(settings.candidate_pool, 40), 1000)
-        conn.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(ef_search),))
-        if hnsw_supports_iterative_scan(conn):
-            conn.execute("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+        forced_index = configure_ann_scan(conn, ef_search)
 
         taste_select = (
             ", 1 - (e.embedding <=> %(taste_vec)s) AS taste" if taste_vec is not None else ""
@@ -419,6 +418,8 @@ def _recommend_for_seeds(
         if taste_vec is not None:
             candidate_params["taste_vec"] = taste_vec
         candidates = conn.execute(candidate_sql, candidate_params).fetchall()
+        if forced_index:
+            restore_exact_plan(conn)
 
         franchise_edges: list[tuple[int, int]] = []
         if exclude_franchise and candidates:
