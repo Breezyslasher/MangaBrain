@@ -72,7 +72,9 @@ def test_extensions_exist_before_the_restore():
     Extensions before, tables after: creating the tables early is what
     the reordering exists to avoid.
     """
-    extensions_at = RESTORE.index("ensure_extensions()\n    drop_dependent_constraints()")
+    extensions_at = RESTORE.index(
+        "ensure_extensions()\n    ensure_index_functions()\n    drop_dependent_constraints()"
+    )
     restore_at = RESTORE.index("restore_file(Path(args.file))")
     schema_at = RESTORE.index("ensure_schema()", restore_at)
     assert extensions_at < restore_at < schema_at
@@ -100,3 +102,48 @@ def test_the_extensions_match_what_the_schema_declares():
     from pipeline.restore import EXTENSIONS
 
     assert declared == set(EXTENSIONS)
+
+
+def test_the_index_functions_exist_before_the_restore():
+    """The snapshot dumps tables only, but idx_media_tag_names and
+    idx_media_title_search are built on schema functions. Without them
+    pg_restore could not create those indexes and exited with an error:
+    the dataset workflow's "Load checkpoint into database" step failed on
+    "function public.mb_tag_names(jsonb) does not exist"."""
+    for caller in ("def seed_if_empty(", "def main("):
+        body = RESTORE[RESTORE.index(caller):]
+        functions_at = body.index("ensure_index_functions()")
+        assert functions_at < body.index("restore_file(")
+
+
+def test_the_index_functions_come_from_the_schema():
+    """Every function a LARGE_INDEXES definition calls is created early,
+    from the schema's own text, so the two cannot drift."""
+    import re
+
+    from api.db import LARGE_INDEXES
+    from pipeline.restore import INDEX_FUNCTIONS, index_function_sql
+
+    called = {
+        name
+        for _, definition in LARGE_INDEXES
+        for name in re.findall(r"\b(mb_\w+)\(", definition)
+    }
+    assert called == set(INDEX_FUNCTIONS)
+    statements = index_function_sql()
+    assert len(statements) == len(INDEX_FUNCTIONS)
+    for name, statement in zip(INDEX_FUNCTIONS, statements, strict=True):
+        assert statement.startswith(f"CREATE OR REPLACE FUNCTION {name}(")
+        assert statement.rstrip().endswith("$$;")
+        assert "CREATE TABLE" not in statement
+
+
+def test_the_dataset_workflow_loads_the_checkpoint_through_the_restore():
+    """Its own raw pg_restore bypassed both the extensions and the
+    functions; the restore module does both."""
+    workflow = (ROOT / ".github/workflows/dataset-publish.yml").read_text()
+    step = workflow[workflow.index("- name: Load checkpoint into database"):]
+    step = step[: step.index("- name:", 10)]
+    run = step[step.index("run: |"):]
+    assert "python -m pipeline.restore --file checkpoint.dump --force" in run
+    assert "pg_restore" not in run

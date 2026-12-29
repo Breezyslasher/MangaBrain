@@ -92,14 +92,14 @@ jobs:
 
       - name: Load checkpoint into database
         if: steps.checkpoint.outputs.cache-matched-key != ''
-        # The dump uses vector columns and trigram indexes; on a fresh CI
-        # database those extensions do not exist until something creates
-        # them (normally ensure_schema, which raw pg_restore bypasses).
+        # Through pipeline.restore, not a raw pg_restore: the dump's indexes
+        # need the vector and pg_trgm extensions and the schema's
+        # mb_tag_names() and mb_title_search() functions, none of which a
+        # fresh CI database has. The raw restore created the extensions
+        # only, and failed on "function public.mb_tag_names(jsonb) does
+        # not exist" once those indexes were added.
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_trgm;"
-          pg_restore --dbname "$DATABASE_URL" --clean --if-exists \
-            --no-owner --no-privileges checkpoint.dump
+          python -m pipeline.restore --file checkpoint.dump --force
           rm checkpoint.dump
 
       - name: Full AniList sync
