@@ -111,7 +111,7 @@ def test_the_index_functions_exist_before_the_restore():
     the dataset workflow's "Load checkpoint into database" step failed on
     "function public.mb_tag_names(jsonb) does not exist"."""
     for caller in ("def seed_if_empty(", "def main("):
-        body = RESTORE[RESTORE.index(caller):]
+        body = RESTORE[RESTORE.index(caller) :]
         functions_at = body.index("ensure_index_functions()")
         assert functions_at < body.index("restore_file(")
 
@@ -125,9 +125,7 @@ def test_the_index_functions_come_from_the_schema():
     from pipeline.restore import INDEX_FUNCTIONS, index_function_sql
 
     called = {
-        name
-        for _, definition in LARGE_INDEXES
-        for name in re.findall(r"\b(mb_\w+)\(", definition)
+        name for _, definition in LARGE_INDEXES for name in re.findall(r"\b(mb_\w+)\(", definition)
     }
     assert called == set(INDEX_FUNCTIONS)
     statements = index_function_sql()
@@ -142,8 +140,8 @@ def test_the_dataset_workflow_loads_the_checkpoint_through_the_restore():
     """Its own raw pg_restore bypassed both the extensions and the
     functions; the restore module does both."""
     workflow = (ROOT / ".github/workflows/dataset-publish.yml").read_text()
-    step = workflow[workflow.index("- name: Load checkpoint into database"):]
+    step = workflow[workflow.index("- name: Load checkpoint into database") :]
     step = step[: step.index("- name:", 10)]
-    run = step[step.index("run: |"):]
+    run = step[step.index("run: |") :]
     assert "python -m pipeline.restore --file checkpoint.dump --force" in run
     assert "pg_restore" not in run
