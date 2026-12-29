@@ -13,8 +13,21 @@ DOCS = (ROOT / "docs/DEEPLINKS.md").read_text()
 ANDROID_UI = ROOT / "android/app/src/main/java/com/mangabrain/app/ui"
 
 ROUTES = {
-    "title", "media", "recommend", "search", "describe", "browse", "foryou", "for-you",
-    "random", "surprise", "mix", "discover", "filters", "settings", "server",
+    "title",
+    "media",
+    "recommend",
+    "search",
+    "describe",
+    "browse",
+    "foryou",
+    "for-you",
+    "random",
+    "surprise",
+    "mix",
+    "discover",
+    "filters",
+    "settings",
+    "server",
 }
 
 
@@ -44,7 +57,14 @@ def test_both_apps_parse_the_same_routes():
 
 def test_every_route_is_documented():
     routes = (
-        "title/", "search?", "describe?", "browse", "foryou", "random", "mix?ids=", "server?url=",
+        "title/",
+        "search?",
+        "describe?",
+        "browse",
+        "foryou",
+        "random",
+        "mix?ids=",
+        "server?url=",
     )
     for route in routes:
         assert f"mangabrain://{route}" in DOCS
