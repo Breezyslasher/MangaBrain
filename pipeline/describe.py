@@ -213,18 +213,17 @@ def rank(
     than opening its own connection, and so there is one implementation of
     the fusion rather than one per client.
     """
-    from api.db import hnsw_supports_iterative_scan
+    from api.db import configure_ann_scan, restore_exact_plan
 
     sql = build_sql(int(vectors[0].shape[0]), filter_sql, require_synopsis)
     facet_count = len(vectors)
     pool = limit if facet_count == 1 else FACET_POOL
 
+    # The same index setup as /recommend: ef_search to the pool, an
+    # iterative scan so a deep facet pool fills, and on pgvector 0.8+ the
+    # planner kept off the exact plan that reads every embedding.
     ef_search = min(max(pool, 40), 1000)
-    conn.execute("SELECT set_config(%s, %s, true)", ("hnsw.ef_search", str(ef_search)))
-    if hnsw_supports_iterative_scan(conn):
-        # Without this the scan stops at ef_search rows, which is fewer
-        # than a deep facet pool asks for.
-        conn.execute("SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)")
+    forced_index = configure_ann_scan(conn, ef_search)
 
     rankings: list[list[int]] = []
     best_similarity: dict[int, float] = {}
@@ -244,6 +243,8 @@ def rank(
             previous = best_similarity.get(row["id"])
             if previous is None or row["similarity"] > previous:
                 best_similarity[row["id"]] = row["similarity"]
+    if forced_index:
+        restore_exact_plan(conn)
 
     if facet_count == 1:
         ordered = rankings[0][:limit]

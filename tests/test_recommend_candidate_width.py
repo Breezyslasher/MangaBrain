@@ -93,7 +93,7 @@ def client(monkeypatch):
     main._rate_windows.clear()
     pool = FakePool(responder)
     monkeypatch.setattr(rec, "get_pool", lambda: pool)
-    monkeypatch.setattr(rec, "hnsw_supports_iterative_scan", lambda conn: False)
+    monkeypatch.setattr(rec, "configure_ann_scan", lambda conn, ef_search: False)
     return TestClient(main.app, raise_server_exceptions=False), pool
 
 
